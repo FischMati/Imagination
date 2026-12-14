@@ -12,7 +12,7 @@ Never paste a key into a prompt, tool argument, file, or chat.
 ## Choose the operation
 
 1. For an access question, call `imagination_status`. For a live model lookup, set `probe` to true. A successful lookup proves that Google returned model metadata. It does not test paid generation.
-2. For a model comparison or price, call `imagination_models`. Use the model ID, sizes, ratios, and role limits from the catalog.
+2. For limits or prices, call `imagination_models` with `model: "gemini-nano-banana-3"`. Omit the filter for the full catalog.
 3. For a single image, call `imagination_plan`. Use `generate` for a new image and `edit` to change an existing image.
 4. For a stored conversation, use `continue` with `previous_interaction_id` and `store: true`. Get consent for storage before the first stored request.
 5. For a comparison, use `imagination_portfolio_plan`. Each combination of prompt and model costs one request. Use a common size and format across models.
@@ -22,6 +22,7 @@ Never paste a key into a prompt, tool argument, file, or chat.
 
 For the schema and prompt examples, read [the brief guide](../../../skills/banana/references/prompt-engineering.md).
 Use its `banana.visual-brief.v1` schema. Keep the schema name for compatibility.
+MCP clients can also read `imagination://guides/visual-brief` and `imagination://guides/review`.
 Use the model limits from Imagination. The upstream model list predates this plugin.
 
 Describe the subject, action, setting, camera position, lighting, materials, and crop.

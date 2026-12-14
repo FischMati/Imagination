@@ -26,6 +26,64 @@ _upstream_format = core.resolve_provider_response_format
 _upstream_open = core._open_provider_request
 _upstream_tools = mcp.tool_definitions
 _upstream_call = mcp.call_tool
+_upstream_message = mcp.handle_message
+
+# URIs are lookup keys only. Never resolve a caller-supplied path.
+_GUIDES = {
+    "imagination://guides/workflow": (
+        "Imagination workflow",
+        "imagination/skills/imagination/SKILL.md",
+    ),
+    "imagination://guides/visual-brief": (
+        "Visual brief and prompts",
+        "skills/banana/references/prompt-engineering.md",
+    ),
+    "imagination://guides/review": (
+        "Review and recovery",
+        "skills/banana/references/review-and-recovery.md",
+    ),
+}
+
+
+def handle_message(message: dict[str, Any]) -> dict[str, Any] | None:
+    """Keep the upstream session lifecycle, validation and tool dispatcher."""
+    reply = _upstream_message(message)
+    if reply is None:
+        return None
+    method = message.get("method")
+    if method == "initialize" and "result" in reply:
+        reply["result"]["capabilities"].setdefault("resources", {})
+    # Only handle methods that upstream validated but does not implement.
+    if reply.get("error", {}).get("code") != -32601:
+        return reply
+    result: dict[str, Any]
+    if method == "resources/list":
+        result = {
+            "resources": [
+                {"name": name, "uri": uri, "mimeType": "text/markdown"}
+                for uri, (name, _) in _GUIDES.items()
+            ]
+        }
+    elif method == "resources/templates/list":
+        result = {"resourceTemplates": []}
+    elif method == "resources/read":
+        uri = message.get("params", {}).get("uri")
+        if not isinstance(uri, str):
+            return mcp._jsonrpc_error(reply["id"], -32602, "Specify a resource URI.")
+        if uri not in _GUIDES:
+            return mcp._jsonrpc_error(reply["id"], -32002, "Resource not found.")
+        try:
+            content = (ROOT / _GUIDES[uri][1]).read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            return mcp._jsonrpc_error(
+                reply["id"], -32603, "Cannot read the installed guide."
+            )
+        result = {
+            "contents": [{"uri": uri, "mimeType": "text/markdown", "text": content}]
+        }
+    else:
+        return reply
+    return {"jsonrpc": "2.0", "id": reply["id"], "result": result}
 
 
 def credential() -> str:
@@ -60,7 +118,13 @@ def tools() -> list[dict[str, Any]]:
         tool["name"] = name.replace("banana_", "imagination_", 1)
         tool["description"] = tool["description"].replace("banana_", "imagination_")
         props = tool["inputSchema"]["properties"]
-        if "model" in props:
+        if name == "banana_models":
+            props["model"] = {
+                "type": "string",
+                "minLength": 1,
+                "description": "Return one model and its limits. Omit to read the full catalog.",
+            }
+        elif "model" in props:
             props["model"] = {
                 "type": "string",
                 "default": MODEL,
@@ -100,6 +164,7 @@ def status(probe: bool = False) -> dict[str, Any]:
         "default_model": MODEL,
         "network_called": False,
         "generation_tested": False,
+        "billing_verified": False,
         "credential": "unavailable",
     }
     try:
@@ -134,6 +199,9 @@ def status(probe: bool = False) -> dict[str, Any]:
 
 def call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     # The upstream dispatcher validates every argument against tools() first.
+    if name == "imagination_models" and "model" in arguments:
+        selected, details = core.get_model(arguments["model"])
+        return mcp._text_result({"model": selected, **details})
     if name == "imagination_status":
         return mcp._text_result(status(arguments.get("probe", False)))
     name = name.replace("imagination_", "banana_", 1)
@@ -183,6 +251,7 @@ def configure() -> None:
     mcp.SERVER_NAME, mcp.SERVER_VERSION = "imagination", VERSION
     mcp.tool_definitions = tools
     mcp.call_tool = call
+    mcp.handle_message = handle_message
 
 
 def main() -> int:

@@ -1,4 +1,4 @@
-"""Package only the runtime, manifests, instructions, and license from a clean commit."""
+"""Package only the runtime, manifests, instructions, and license from HEAD."""
 
 from __future__ import annotations
 
@@ -40,6 +40,7 @@ def build(destination: Path) -> None:
 
     revision = git("rev-parse", "--verify", "HEAD").decode("ascii").strip()
     files = {name: git("show", f"{revision}:{name}") for name in FILES}
+    files["README.md"] = files.pop(".github/README.md").replace(b"](../", b"](")
     files["REVISION"] = (revision + "\n").encode("ascii")
     with ZipFile(destination, "x") as package:
         for name, data in files.items():

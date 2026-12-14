@@ -60,6 +60,7 @@ From a local copy, you can also run `python3 -I imagination/server.py --probe`.
 Nano Banana 3 supports 1K, 2K, 4K, and 8K. For a single transparent image, use `background: transparent` and `mime_type: image/png`.
 The plugin accepts up to 10 object references and 4 character references.
 The [skill](../imagination/skills/imagination/SKILL.md) explains how to describe each image.
+MCP clients can read three guides at `imagination://guides/workflow`, `imagination://guides/visual-brief`, and `imagination://guides/review`.
 
 Each paid request needs its own approval. A change to the prompt, model, image, or background invalidates the previous plan.
 The estimate covers image output. Input, text, thinking, and search can add charges.

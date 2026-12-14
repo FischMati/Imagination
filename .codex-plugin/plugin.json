@@ -1,6 +1,6 @@
 {
   "name": "imagination",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Plan, generate, edit, compare, and review images with Nano Banana 3 and the Gemini API.",
   "author": {"name": "FischMati"},
   "repository": "https://github.com/FischMati/Imagination",

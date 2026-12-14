@@ -30,6 +30,8 @@ def register(catalog: dict[str, Any]) -> None:
     for key in ("reported_live_probe", "output_mime_documentation"):
         if key in interactions:
             interactions["upstream_" + key] = interactions.pop(key)
+    for existing in catalog["models"].values():
+        existing.setdefault("verified_on", catalog["verified_on"])
     catalog["upstream_verified_on"] = catalog["verified_on"]
     catalog["verified_on"] = CHECKED
     catalog["verification_scope"] = (

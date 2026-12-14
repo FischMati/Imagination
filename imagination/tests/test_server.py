@@ -45,7 +45,16 @@ class ServerTests(unittest.TestCase):
                     "resolve_provider_response_format",
                 ],
             ),
-            (mcp, ["SERVER_NAME", "SERVER_VERSION", "tool_definitions", "call_tool"]),
+            (
+                mcp,
+                [
+                    "SERVER_NAME",
+                    "SERVER_VERSION",
+                    "tool_definitions",
+                    "call_tool",
+                    "handle_message",
+                ],
+            ),
         ]:
             for name in names:
                 cls.addClassCleanup(setattr, module, name, getattr(module, name))
@@ -103,6 +112,37 @@ class ServerTests(unittest.TestCase):
             {**completed_response(mime_type=mime), "model": MODEL}
         )
 
+    def test_read_only_guides(self) -> None:
+        self.assertEqual(
+            self.rpc("resources/templates/list", {}), {"resourceTemplates": []}
+        )
+        guides = self.rpc("resources/list", {})["resources"]
+        self.assertEqual(len(guides), 3)
+        for guide in guides:
+            item = self.rpc("resources/read", {"uri": guide["uri"]})["contents"][0]
+            self.assertEqual(item["mimeType"], "text/markdown")
+            self.assertIn("# ", item["text"])
+        for uri in (
+            "file:///etc/hosts",
+            "imagination://guides/../../credentials.py",
+            None,
+        ):
+            reply = self.session.handle(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "resources/read",
+                    "params": {"uri": uri},
+                }
+            )
+            assert reply
+            self.assertEqual(reply["error"]["code"], -32602 if uri is None else -32002)
+        fresh = mcp.McpSession()
+        response = fresh.handle({"jsonrpc": "2.0", "id": 3, "method": "resources/list"})
+        assert response
+        self.assertIn("error", response)
+        self.transport.assert_not_called()
+
     def test_schema_and_catalog(self) -> None:
         definitions = self.rpc("tools/list", {})["tools"]
         self.assertEqual(
@@ -126,6 +166,11 @@ class ServerTests(unittest.TestCase):
         self.assertIn(MODEL, c["api_profiles"]["interactions"]["supported_models"])
         self.assertEqual(len(c["models"][MODEL]["aspect_ratios"]), 14)
         self.assertIn(OLDER, c["models"])
+        self.assertEqual(c["models"][OLDER]["verified_on"], c["upstream_verified_on"])
+        self.assertEqual(
+            self.invoke("models", model=MODEL), {"model": MODEL, **c["models"][MODEL]}
+        )
+        self.invoke("models", "unsupported_model", model="unavailable")
         with self.assertRaisesRegex(RuntimeError, "Upstream"):
             register(deepcopy(c))
         self.invoke("plan", "invalid_arguments", prompt="a cup", api_key="unwanted")
@@ -345,13 +390,42 @@ class ServerTests(unittest.TestCase):
             Message(),
             io.BytesIO(FIXTURE.encode()),
         )
-        self.assertTrue(
-            self.rpc("tools/call", {"name": "imagination_generate", "arguments": args})[
-                "isError"
-            ]
+        failed = self.rpc(
+            "tools/call", {"name": "imagination_generate", "arguments": args}
         )
+        self.assertTrue(failed["isError"])
+        self.assertNotIn(FIXTURE, json.dumps(failed))
         self.invoke("generate", "approval_already_used", **args)
         self.transport.assert_called_once()
+
+    def test_model_switch_requires_new_approval(self) -> None:
+        plan = self.invoke("plan", prompt="One cup")
+        self.invoke(
+            "generate",
+            "plan_mismatch",
+            model=OLDER,
+            prompt="One cup",
+            approval_id=plan["approval_id"],
+        )
+        self.transport.assert_not_called()
+
+    def test_credentials_stay_in_the_right_account(self) -> None:
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "", "GOOGLE_API_KEY": FIXTURE}):
+            with patch.object(
+                credentials,
+                "_security",
+                side_effect=credentials.CredentialError("absent"),
+            ):
+                self.assertEqual(self.invoke("status")["credential"], "unavailable")
+        with patch.object(credentials, "_security") as security:
+            security.return_value.SecKeychainAddGenericPassword.return_value = -25299
+            with self.assertRaisesRegex(
+                credentials.CredentialError, "already has a key"
+            ):
+                credentials.add_key(FIXTURE)
+            with self.assertRaises(credentials.CredentialError):
+                credentials.add_key("invalid\nheader")
+            security.return_value.SecKeychainAddGenericPassword.assert_called_once()
 
     def test_status_with_and_without_credential(self) -> None:
         self.assertEqual(self.invoke("status")["credential"], "environment")
@@ -378,7 +452,7 @@ class ServerTests(unittest.TestCase):
         )
         self.assertEqual(self.invoke("status", probe=True)["http_status"], 403)
 
-    def test_plugin_stdio_from_another_directory(self) -> None:
+    def test_plugin_stdio_with_manifest_arguments(self) -> None:
         config = json.loads((bridge.ROOT / "imagination/mcp.json").read_text())[
             "mcpServers"
         ]["imagination"]
