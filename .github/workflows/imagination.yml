@@ -1,0 +1,37 @@
+name: Imagination
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run the MCP tests without credentials or API calls
+        run: python3 -B -m unittest discover -s imagination/tests -v
+      - name: Check the plugin package
+        run: |
+          python3 -I imagination/package.py "$RUNNER_TEMP/Imagination.zip"
+          unzip -q "$RUNNER_TEMP/Imagination.zip" -d "$RUNNER_TEMP/package"
+          cd "$RUNNER_TEMP/package/Imagination"
+          python3 -I -B imagination/server.py < /dev/null
+      - name: Check formatting and types
+        if: matrix.python-version == '3.14'
+        env:
+          MYPYPATH: skills/banana/scripts
+        run: |
+          python3 -m pip install -r requirements-dev.txt
+          ruff check imagination
+          ruff format --check imagination
+          mypy --strict --no-incremental imagination

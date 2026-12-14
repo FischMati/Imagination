@@ -1,0 +1,20 @@
+{
+  "name": "imagination",
+  "version": "0.1.0",
+  "description": "Plan, generate, edit, compare, and review images with Nano Banana 3 and the Gemini API.",
+  "author": {"name": "FischMati"},
+  "repository": "https://github.com/FischMati/Imagination",
+  "license": "MIT",
+  "requires_local_executor": true,
+  "skills": "./imagination/skills/",
+  "mcpServers": "./imagination/mcp.json",
+  "interface": {
+    "displayName": "Imagination",
+    "shortDescription": "Create and edit images with Nano Banana 3",
+    "longDescription": "Preview the prompt, references and cost before a request. Generate images with Google Gemini, compare variations and review the saved files.",
+    "developerName": "FischMati",
+    "category": "Creativity",
+    "capabilities": ["Read", "Write"],
+    "defaultPrompt": ["Plan a portrait with Nano Banana 3.", "Make a transparent PNG from a reference photo."]
+  }
+}
